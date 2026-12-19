@@ -27,6 +27,7 @@ Env (optional):
 - VALIDATION_USER_KEY (default: dev)
 """
 import json
+import sqlite3
 import os
 import sys
 import time
@@ -220,19 +221,22 @@ class ValidationServer:
         crit = criteria or []
         if not crit:
             try:
-                # Try sibling suite repo first: ../story-goal-mcp
-                import sqlite3
-                sg_db = REPO_ROOT.parent / "story-goal-mcp" / "story_goals.db"
-                if not sg_db.exists():
-                    # Fallback to in-repo DB if running embedded
-                    sg_db = REPO_ROOT / "story_goals.db"
-                conn = sqlite3.connect(sg_db)
-                cur = conn.execute("SELECT acceptance_criteria FROM stories WHERE id = ?", (external_id,))
-                row = cur.fetchone()
-                if row and row[0]:
-                    import json as _j
-                    crit = _j.loads(row[0])
-                conn.close()
+                from contextlib import closing
+                # REPO_ROOT is the suite directory in a standalone checkout.
+                # Preserve the older embedded layout and its local DB fallback.
+                candidates = (
+                    REPO_ROOT / "story-goal-mcp" / "story_goals.db",
+                    REPO_ROOT.parent / "story-goal-mcp" / "story_goals.db",
+                    REPO_ROOT / "story_goals.db",
+                )
+                sg_db = next((path for path in candidates if path.is_file()), None)
+                if sg_db is not None:
+                    with closing(sqlite3.connect(sg_db.as_uri() + "?mode=ro", uri=True)) as conn:
+                        row = conn.execute(
+                            "SELECT acceptance_criteria FROM stories WHERE id = ?", (external_id,)
+                        ).fetchone()
+                    if row and row[0]:
+                        crit = json.loads(row[0])
             except Exception:
                 crit = []
         ev = evidence_map or {}
