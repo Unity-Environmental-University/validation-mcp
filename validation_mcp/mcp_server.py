@@ -743,8 +743,16 @@ def main():
             req = json.loads(line)
             method = req.get('method')
             _id = req.get('id')
+            if 'id' not in req:
+                continue  # JSON-RPC notifications never receive a response.
             if method == 'initialize':
-                resp = {"jsonrpc": "2.0", "id": _id, "result": {"serverInfo": {"name": "validation-mcp", "version": "0.1.0"}}}
+                resp = {"jsonrpc": "2.0", "id": _id, "result": {
+                    "protocolVersion": "2024-11-05",
+                    "capabilities": {"tools": {}},
+                    "serverInfo": {"name": "validation-mcp", "version": "0.1.0"},
+                }}
+            elif method == 'ping':
+                resp = {"jsonrpc": "2.0", "id": _id, "result": {}}
             elif method == 'tools/list':
                 resp = {"jsonrpc": "2.0", "id": _id, "result": list_tools()}
             elif method == 'tools/call':
